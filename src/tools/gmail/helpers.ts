@@ -2,6 +2,9 @@ import type { Chat } from "@/server";
 import type { EmailContent } from "@/types";
 import { ERROR_MESSAGES } from "@/constants";
 
+/** Characters of body text kept per email in list results. */
+const LIST_BODY_MAX_CHARS = 1200;
+
 export async function getEmailContent(
   messageId: string,
   agent: Chat
@@ -24,7 +27,11 @@ export async function getEmailContent(
     if (header.name === "Date") date = header.value;
   }
 
-  function extractContentFromPart(part: any): { text: string; html: string; hasHtml: boolean } {
+  function extractContentFromPart(part: any): {
+    text: string;
+    html: string;
+    hasHtml: boolean;
+  } {
     let text = "";
     let html = "";
     let hasHtml = false;
@@ -44,9 +51,16 @@ export async function getEmailContent(
         .replace(/&quot;/g, '"');
     } else if (part.parts) {
       const results = part.parts.map(extractContentFromPart);
-      text = results.map((r: { text: string; html: string; hasHtml: boolean }) => r.text).join("\n");
-      html = results.map((r: { text: string; html: string; hasHtml: boolean }) => r.html).filter((h: string) => h).join("\n");
-      hasHtml = results.some((r: { text: string; html: string; hasHtml: boolean }) => r.hasHtml);
+      text = results
+        .map((r: { text: string; html: string; hasHtml: boolean }) => r.text)
+        .join("\n");
+      html = results
+        .map((r: { text: string; html: string; hasHtml: boolean }) => r.html)
+        .filter((h: string) => h)
+        .join("\n");
+      hasHtml = results.some(
+        (r: { text: string; html: string; hasHtml: boolean }) => r.hasHtml
+      );
     }
 
     return { text, html, hasHtml };
@@ -112,4 +126,32 @@ export function formatEmailForSummary(
     `• Date: ${new Date(email.date).toLocaleDateString()}\n` +
     `• Summary: ${email.snippet || email.body.substring(0, 100) + "..."}\n`
   );
+}
+
+/**
+ * Trims an email down for list results.
+ *
+ * Tool results are replayed to the model on every turn, so returning full HTML
+ * bodies for a page of emails blows through the context window (10 newsletters
+ * is easily several hundred KB) and the model starts returning empty
+ * responses. Lists carry a short plain-text preview instead; `getEmailDetails`
+ * still returns the whole message.
+ */
+export function toEmailSummary(
+  email: EmailContent,
+  maxChars = LIST_BODY_MAX_CHARS
+): EmailContent {
+  const text = (email.body || email.snippet || "").replace(/\s+/g, " ").trim();
+  const truncated = text.length > maxChars;
+
+  return {
+    id: email.id,
+    subject: email.subject,
+    from: email.from,
+    date: email.date,
+    snippet: email.snippet,
+    body: truncated ? `${text.slice(0, maxChars)}...` : text,
+    isHtml: false,
+    truncated
+  };
 }

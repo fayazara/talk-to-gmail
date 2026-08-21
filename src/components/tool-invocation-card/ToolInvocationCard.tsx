@@ -9,7 +9,10 @@ import {
   ListBulletsIcon,
   FileTextIcon,
   TagIcon,
-  ArrowBendUpLeftIcon
+  ArrowBendUpLeftIcon,
+  ArchiveIcon,
+  StarIcon,
+  ProhibitIcon
 } from "@phosphor-icons/react";
 import { Button } from "@/components/button/Button";
 import { Card } from "@/components/card/Card";
@@ -37,7 +40,21 @@ const toolDisplayNames: Record<string, string> = {
   deleteLatestEmail: "Deleting latest email",
   markEmailAsReadOrUnread: "Marking email read/unread",
   manageEmailLabels: "Managing email labels",
-  listEmailLabels: "Listing email labels"
+  listEmailLabels: "Listing email labels",
+  createLabel: "Creating label",
+  renameLabel: "Updating label",
+  deleteLabel: "Deleting label",
+  getLabelStats: "Counting label emails",
+  applyLabelToSearch: "Bulk labelling emails",
+  archiveEmail: "Archiving email",
+  starEmail: "Starring email",
+  markEmailImportant: "Marking importance",
+  reportSpam: "Updating spam status",
+  getMailboxOverview: "Reading mailbox overview",
+  createDraft: "Saving draft",
+  listDrafts: "Listing drafts",
+  sendDraft: "Sending draft",
+  deleteDraft: "Deleting draft"
 };
 
 const toolIcons: Record<string, React.ReactNode> = {
@@ -60,7 +77,21 @@ const toolIcons: Record<string, React.ReactNode> = {
   deleteLatestEmail: <TrashIcon weight="duotone" size={16} />,
   markEmailAsReadOrUnread: <EnvelopeIcon weight="duotone" size={16} />,
   manageEmailLabels: <TagIcon weight="duotone" size={16} />,
-  listEmailLabels: <ListBulletsIcon weight="duotone" size={16} />
+  listEmailLabels: <ListBulletsIcon weight="duotone" size={16} />,
+  createLabel: <TagIcon weight="duotone" size={16} />,
+  renameLabel: <TagIcon weight="duotone" size={16} />,
+  deleteLabel: <TagIcon weight="duotone" size={16} />,
+  getLabelStats: <TagIcon weight="duotone" size={16} />,
+  applyLabelToSearch: <TagIcon weight="duotone" size={16} />,
+  archiveEmail: <ArchiveIcon weight="duotone" size={16} />,
+  starEmail: <StarIcon weight="duotone" size={16} />,
+  markEmailImportant: <StarIcon weight="duotone" size={16} />,
+  reportSpam: <ProhibitIcon weight="duotone" size={16} />,
+  getMailboxOverview: <EnvelopeIcon weight="duotone" size={16} />,
+  createDraft: <FileTextIcon weight="duotone" size={16} />,
+  listDrafts: <ListBulletsIcon weight="duotone" size={16} />,
+  sendDraft: <EnvelopeIcon weight="duotone" size={16} />,
+  deleteDraft: <TrashIcon weight="duotone" size={16} />
 };
 
 interface ToolInvocation {

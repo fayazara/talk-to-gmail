@@ -1,4 +1,3 @@
-
 import * as gmailTools from "./gmail";
 import * as calendarTools from "./calendar";
 
@@ -8,7 +7,8 @@ import {
   searchEmailsUI,
   getEmailDetailsUI,
   summarizeEmailsUI,
-  getAllEmailsUI
+  getAllEmailsUI,
+  listEmailLabelsUI
 } from "./gmail/generative-ui";
 
 import {
@@ -36,13 +36,6 @@ export const tools = {
   getEmailDetails: getEmailDetailsUI,
   summarizeEmails: summarizeEmailsUI,
 
-  // Original Gmail tools (fallback)
-  getLatestEmailsOriginal: gmailTools.getLatestEmails,
-  getAllEmailsOriginal: gmailTools.getAllEmails,
-  searchEmailsOriginal: gmailTools.searchEmails,
-  getEmailDetailsOriginal: gmailTools.getEmailDetails,
-  summarizeEmailsOriginal: gmailTools.summarizeEmails,
-
   // Other Gmail tools (unchanged)
   getLatestEmailDetails: gmailTools.getLatestEmailDetails,
   getUnreadEmailCount: gmailTools.getUnreadEmailCount,
@@ -56,20 +49,33 @@ export const tools = {
   deleteEmail: gmailTools.deleteEmail,
   deleteLatestEmail: gmailTools.deleteLatestEmail,
   markEmailAsReadOrUnread: gmailTools.markEmailAsReadOrUnread,
+  // Labels
+  listEmailLabels: listEmailLabelsUI,
   manageEmailLabels: gmailTools.manageEmailLabels,
-  listEmailLabels: gmailTools.listEmailLabels,
+  createLabel: gmailTools.createLabel,
+  renameLabel: gmailTools.renameLabel,
+  deleteLabel: gmailTools.deleteLabel,
+  getLabelStats: gmailTools.getLabelStats,
+  applyLabelToSearch: gmailTools.applyLabelToSearch,
+
+  // Inbox organisation
+  archiveEmail: gmailTools.archiveEmail,
+  starEmail: gmailTools.starEmail,
+  markEmailImportant: gmailTools.markEmailImportant,
+  reportSpam: gmailTools.reportSpam,
+  getMailboxOverview: gmailTools.getMailboxOverview,
+
+  // Drafts
+  createDraft: gmailTools.createDraft,
+  listDrafts: gmailTools.listDrafts,
+  sendDraft: gmailTools.sendDraft,
+  deleteDraft: gmailTools.deleteDraft,
 
   // Calendar tools with Generative UI
   getUpcomingEvents: getUpcomingEventsUI,
   getTodayEvents: getTodayEventsUI,
   getEventDetails: getEventDetailsUI,
   searchEvents: searchEventsUI,
-
-  // Original Calendar tools (fallback)
-  getUpcomingEventsOriginal: calendarTools.getUpcomingEvents,
-  getTodayEventsOriginal: calendarTools.getTodayEvents,
-  getEventDetailsOriginal: calendarTools.getEventDetails,
-  searchEventsOriginal: calendarTools.searchEvents,
 
   // Other Calendar tools (unchanged)
   createEvent: calendarTools.createEvent,

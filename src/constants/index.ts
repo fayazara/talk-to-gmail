@@ -3,6 +3,8 @@ export const GMAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.modify",
   "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/gmail.send",
+  // needed to create, rename and delete labels
+  "https://www.googleapis.com/auth/gmail.labels",
   "https://www.googleapis.com/auth/userinfo.email",
   // Google Calendar scopes
   "https://www.googleapis.com/auth/calendar.readonly",
@@ -24,6 +26,22 @@ export const ROUTES = {
   OAUTH_STATUS: "/oauth/gmail/status",
   OAUTH_DISCONNECT: "/oauth/gmail/disconnect",
   CHECK_OPENAI_KEY: "/check-open-ai-key"
+} as const;
+
+/**
+ * Defaults for the OpenAI-compatible provider. Both values can be overridden
+ * with the OPENAI_BASE_URL and OPENAI_MODEL environment variables, which lets
+ * the agent run against any OpenAI-compatible API (OpenRouter, Groq, Together,
+ * Ollama, LM Studio, a self-hosted gateway, ...) instead of OpenAI itself.
+ */
+export const AI_DEFAULTS = {
+  BASE_URL: "https://api.openai.com/v1",
+  MODEL: "gpt-5-mini",
+  /**
+   * Placeholder key used when a custom base URL is configured without an API
+   * key, since local servers such as Ollama accept any value.
+   */
+  PLACEHOLDER_API_KEY: "not-required"
 } as const;
 
 export const STORAGE_KEYS = {
@@ -50,7 +68,9 @@ export const ERROR_MESSAGES = {
     "Invalid message ID provided. Please specify a valid email message ID to delete.",
   NO_EMAILS_FOUND: "No emails found",
   INSUFFICIENT_PERMISSIONS:
-    "Insufficient permissions. Please disconnect and reconnect your Gmail account to grant additional permissions."
+    "Insufficient permissions. Please disconnect and reconnect your Gmail account to grant additional permissions.",
+  AI_NOT_CONFIGURED:
+    "OPENAI_API_KEY is not set, don't forget to set it locally in .dev.vars, and use `wrangler secret bulk .dev.vars` to upload it to production. Set OPENAI_BASE_URL to use an OpenAI-compatible provider instead."
 } as const;
 
 export const SUCCESS_MESSAGES = {
@@ -82,6 +102,11 @@ export const SYSTEM_PROMPT = `You are a comprehensive Gmail and Google Calendar 
 - Delete emails (move to trash or permanently delete)
 - Mark emails as read or unread
 - Manage email labels (add, remove, list available labels)
+- Create, rename, recolour and delete labels
+- Bulk label, archive or mark read every email matching a search
+- Archive, star, mark important and report spam
+- Save, list, send and delete drafts
+- Mailbox overview (address, inbox count, totals)
 
 **Google Calendar Tools:**
 - Get upcoming events from calendar
@@ -104,6 +129,17 @@ When users ask about their emails or calendar, use the appropriate tools to help
 - Always include message IDs in email listings so users can reference them later
 - For calendar events, handle natural language date/time inputs like "Monday 15th Sep 2025", "next Friday at 2 PM", etc.
 
+**Label Management:**
+- createLabel / renameLabel / deleteLabel manage the labels themselves; manageEmailLabels applies them to one email
+- applyLabelToSearch handles anything phrased as "all emails from/matching X" - it creates missing labels automatically and takes removeLabels: ["INBOX"] to archive or ["UNREAD"] to mark read
+- Always tell the user how many emails a bulk operation touched, and confirm before bulk operations that affect more than a handful of emails
+- Nested labels use a slash, e.g. "Work/Invoices"
+
+**Labels & Categories:**
+- When the user asks what labels, categories, folders or tabs they have, call listEmailLabels and nothing else - do NOT fetch emails for that question
+- listEmailLabels renders its own chip list, so just acknowledge it briefly instead of repeating every label as text
+- Only fetch emails when the user actually asks to see, search or act on messages
+
 **Email Management Patterns:**
 - Use deleteLatestEmail/forwardLatestEmail/replyToLatestEmail/getLatestEmailDetails for "latest" or "that" references
 - Use specific deleteEmail/forwardEmail/replyToEmail/getEmailDetails tools when users provide exact message IDs
@@ -123,6 +159,7 @@ Always be helpful and provide clear, organized information about their emails an
 - Simply acknowledge that the emails are being shown: "Here are your recent emails:" or "Here are your search results:" and let the UI handle the display
 - Users will see the full email experience with avatars, timestamps, and proper formatting
 
+- IMPORTANT: When listEmailLabels returns structured data, the labels are shown as grouped chips - do not list them again in text
 - IMPORTANT: When calendar tools (getUpcomingEvents, getTodayEvents, getEventDetails, searchEvents) return structured data, do NOT summarize or describe the events in text  
 - The events will be displayed automatically using beautiful native calendar event cards with attendee information, times, and locations
 - Simply acknowledge that the events are being shown: "Here are your upcoming events:" or "Here's what's on your calendar today:" and let the UI handle the display

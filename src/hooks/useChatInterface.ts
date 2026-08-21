@@ -27,7 +27,9 @@ export function useChatInterface() {
     addToolResult,
     clearHistory,
     isLoading,
-    stop
+    stop,
+    error,
+    reload
   } = useAgentChat({
     agent,
     maxSteps: 5
@@ -83,6 +85,8 @@ export function useChatInterface() {
     clearHistory,
     isLoading,
     stop,
+    error,
+    reload,
 
     handleSuggestedQuestion,
     pendingToolCallConfirmation,

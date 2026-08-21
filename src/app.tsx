@@ -31,6 +31,8 @@ export default function Chat() {
     clearHistory,
     isLoading,
     stop,
+    error,
+    reload,
     handleSuggestedQuestion,
     pendingToolCallConfirmation,
     messagesEndRef
@@ -63,18 +65,27 @@ export default function Chat() {
           <MessageList
             messages={agentMessages}
             showDebug={showDebug}
+            isLoading={isLoading}
+            error={error}
+            onRetry={() => reload()}
             addToolResult={addToolResult}
             onPopulateInput={(text: string) => {
               handleAgentInputChange({ target: { value: text } } as any);
             }}
             onReply={(messageId: string) => {
-              handleAgentInputChange({ target: { value: `Reply to email with ID: ${messageId}` } } as any);
+              handleAgentInputChange({
+                target: { value: `Reply to email with ID: ${messageId}` }
+              } as any);
             }}
             onForward={(messageId: string) => {
-              handleAgentInputChange({ target: { value: `Forward email with ID: ${messageId}` } } as any);
+              handleAgentInputChange({
+                target: { value: `Forward email with ID: ${messageId}` }
+              } as any);
             }}
             onDelete={(messageId: string) => {
-              handleAgentInputChange({ target: { value: `Delete email with ID: ${messageId}` } } as any);
+              handleAgentInputChange({
+                target: { value: `Delete email with ID: ${messageId}` }
+              } as any);
             }}
             messagesEndRef={messagesEndRef}
           />
@@ -128,14 +139,22 @@ function HasOpenAIKey() {
               </div>
               <div className="flex-1">
                 <h3 className="text-lg font-semibold text-red-600 dark:text-red-400 mb-2">
-                  OpenAI API Key Not Configured
+                  AI Provider Not Configured
                 </h3>
                 <p className="text-neutral-600 dark:text-neutral-300 mb-1">
                   Requests to the API, including from the frontend UI, will not
-                  work until an OpenAI API key is configured.
+                  work until an AI provider is configured.
                 </p>
                 <p className="text-neutral-600 dark:text-neutral-300">
-                  Please configure an OpenAI API key by setting a{" "}
+                  Set{" "}
+                  <code className="bg-red-100 dark:bg-red-900/30 px-1.5 py-0.5 rounded text-red-600 dark:text-red-400 font-mono text-sm">
+                    OPENAI_API_KEY
+                  </code>{" "}
+                  in{" "}
+                  <code className="bg-red-100 dark:bg-red-900/30 px-1.5 py-0.5 rounded text-red-600 dark:text-red-400 font-mono text-sm">
+                    .dev.vars
+                  </code>{" "}
+                  locally, or as a{" "}
                   <a
                     href="https://developers.cloudflare.com/workers/configuration/secrets/"
                     target="_blank"
@@ -144,20 +163,17 @@ function HasOpenAIKey() {
                   >
                     secret
                   </a>{" "}
-                  named{" "}
+                  in production. <br />
+                  To use another OpenAI-compatible provider (OpenRouter, Groq,
+                  Together, Ollama, ...) set{" "}
                   <code className="bg-red-100 dark:bg-red-900/30 px-1.5 py-0.5 rounded text-red-600 dark:text-red-400 font-mono text-sm">
-                    OPENAI_API_KEY
-                  </code>
-                  . <br />
-                  You can also use a different model provider by following these{" "}
-                  <a
-                    href="https://github.com/cloudflare/agents-starter?tab=readme-ov-file#use-a-different-ai-model-provider"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-red-600 dark:text-red-400"
-                  >
-                    instructions.
-                  </a>
+                    OPENAI_BASE_URL
+                  </code>{" "}
+                  and{" "}
+                  <code className="bg-red-100 dark:bg-red-900/30 px-1.5 py-0.5 rounded text-red-600 dark:text-red-400 font-mono text-sm">
+                    OPENAI_MODEL
+                  </code>{" "}
+                  as well.
                 </p>
               </div>
             </div>

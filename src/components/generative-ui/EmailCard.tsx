@@ -1,91 +1,108 @@
-import { Card } from "@/components/card/Card";
+import { useEffect, useRef } from "react";
+import {
+  ArrowBendUpLeftIcon,
+  ArrowBendUpRightIcon,
+  ArrowSquareOutIcon,
+  TrashIcon
+} from "@phosphor-icons/react";
+
 import { Avatar } from "@/components/avatar/Avatar";
 import { Button } from "@/components/button/Button";
+import {
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger
+} from "@/components/accordion/Accordion";
 import type { EmailContent } from "@/types";
-import { useRef, useEffect } from "react";
-import { TrashIcon, ArrowBendUpLeftIcon, ArrowBendUpRightIcon } from "@phosphor-icons/react";
 
-// Component to safely render HTML email content using Shadow DOM
+const GMAIL_MESSAGE_URL = "https://mail.google.com/mail/u/0/#all";
+
+/**
+ * Strips anything executable out of an email before it is injected into the
+ * shadow root. Parsing happens in an inert document, so nothing runs or loads
+ * while we clean it up.
+ */
+function sanitizeEmailHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+
+  doc
+    .querySelectorAll(
+      "script, iframe, object, embed, link, meta, base, form, input, button"
+    )
+    .forEach((node) => node.remove());
+
+  doc.querySelectorAll("*").forEach((el) => {
+    Array.from(el.attributes).forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      const value = attr.value.replace(/\s/g, "").toLowerCase();
+      if (name.startsWith("on") || value.startsWith("javascript:")) {
+        el.removeAttribute(attr.name);
+      }
+    });
+  });
+
+  return doc.body.innerHTML;
+}
+
+/** Renders sanitized email HTML inside a shadow root so its CSS stays put. */
 function SafeHtmlRenderer({ htmlContent }: { htmlContent: string }) {
   const shadowHostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!shadowHostRef.current) return;
+    const host = shadowHostRef.current;
+    if (!host) return;
 
-    // Create shadow DOM
-    const shadowRoot = shadowHostRef.current.attachShadow({ mode: 'open' });
-    
-    // Create a container for the HTML content
-    const container = document.createElement('div');
-    container.innerHTML = htmlContent;
-    
-    // Add some basic styles to make the content readable
-    const style = document.createElement('style');
+    const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+
+    const style = document.createElement("style");
+    // `max-width: 100%` on every element is what keeps 600px-wide newsletter
+    // tables from blowing the chat layout out sideways.
     style.textContent = `
+      :host {
+        display: block;
+        all: initial;
+        contain: content;
+      }
       * {
         box-sizing: border-box;
-        margin: 0;
-        padding: 0;
+        max-width: 100% !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
       }
-      body, html {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      body, div, p, span, td, th, li {
+        font-size: 14px;
         line-height: 1.5;
-        color: #333;
-        background: transparent;
+        color: #1f2937;
       }
-      p, div, span {
-        margin-bottom: 8px;
-      }
-      img {
-        max-width: 100%;
-        height: auto;
-      }
-      table {
-        border-collapse: collapse;
-        width: 100%;
-      }
-      th, td {
-        border: 1px solid #ddd;
-        padding: 8px;
-        text-align: left;
-      }
-      a {
-        color: #0066cc;
-        text-decoration: underline;
-      }
+      p { margin: 0 0 8px; }
+      img, video { max-width: 100%; height: auto; }
+      table { border-collapse: collapse; max-width: 100%; }
+      a { color: #0066cc; text-decoration: underline; }
       blockquote {
-        border-left: 4px solid #ddd;
-        margin: 0;
-        padding-left: 16px;
-        font-style: italic;
+        border-left: 3px solid #ddd;
+        margin: 8px 0;
+        padding-left: 12px;
+        color: #555;
       }
-      code {
+      code, pre {
         background: #f5f5f5;
-        padding: 2px 4px;
         border-radius: 3px;
-        font-family: monospace;
+        font-family: ui-monospace, monospace !important;
       }
-      pre {
-        background: #f5f5f5;
-        padding: 12px;
-        border-radius: 4px;
-        overflow-x: auto;
-        font-family: monospace;
-      }
+      pre { padding: 12px; overflow-x: auto; }
+      h1 { font-size: 20px; }
+      h2 { font-size: 18px; }
+      h3 { font-size: 16px; }
     `;
-    
-    shadowRoot.appendChild(style);
-    shadowRoot.appendChild(container);
 
-    // Cleanup function
-    return () => {
-      if (shadowRoot) {
-        shadowRoot.innerHTML = '';
-      }
-    };
+    const container = document.createElement("div");
+    container.innerHTML = sanitizeEmailHtml(htmlContent);
+
+    shadowRoot.replaceChildren(style, container);
+
+    return () => shadowRoot.replaceChildren();
   }, [htmlContent]);
 
-  return <div ref={shadowHostRef} className="w-full" />;
+  return <div ref={shadowHostRef} />;
 }
 
 interface EmailCardProps {
@@ -94,227 +111,170 @@ interface EmailCardProps {
   onForward?: (messageId: string) => void;
   onDelete?: (messageId: string) => void;
   onPopulateInput?: (text: string) => void;
-  compact?: boolean;
 }
 
+function formatDate(dateString: string) {
+  try {
+    const date = new Date(dateString);
+    const diffInHours = (Date.now() - date.getTime()) / (1000 * 60 * 60);
+
+    if (diffInHours < 24) {
+      return date.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+    if (diffInHours < 24 * 7) {
+      return date.toLocaleDateString([], { weekday: "short" });
+    }
+    return date.toLocaleDateString([], { month: "short", day: "numeric" });
+  } catch {
+    return dateString;
+  }
+}
+
+function extractSenderName(from: string) {
+  const match = from.match(/^(.+?)\s*<.*>$/) || from.match(/^(.+)$/);
+  return match ? match[1].trim().replace(/^"(.*)"$/, "$1") : from;
+}
+
+function extractSenderEmail(from: string) {
+  const match = from.match(/<(.+?)>/);
+  return match ? match[1] : from;
+}
+
+function getPreview(email: EmailContent) {
+  const raw =
+    email.snippet ||
+    (email.isHtml ? email.htmlBody?.replace(/<[^>]*>/g, " ") : email.body) ||
+    "";
+  return raw.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * One email rendered as an accordion row: sender, subject and a one line
+ * preview when collapsed; the full body and its actions when opened.
+ */
 export function EmailCard({
   email,
   onReply,
   onForward,
   onDelete,
-  onPopulateInput,
-  compact = false
+  onPopulateInput
 }: EmailCardProps) {
-  const formatDate = (dateString: string) => {
-    try {
-      const date = new Date(dateString);
-      const now = new Date();
-      const diffInHours = (now.getTime() - date.getTime()) / (1000 * 60 * 60);
-
-      if (diffInHours < 24) {
-        return date.toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit"
-        });
-      } else if (diffInHours < 24 * 7) {
-        return date.toLocaleDateString([], {
-          weekday: "short",
-          hour: "2-digit",
-          minute: "2-digit"
-        });
-      } else {
-        return date.toLocaleDateString([], {
-          month: "short",
-          day: "numeric",
-          year: "numeric"
-        });
-      }
-    } catch {
-      return dateString;
-    }
-  };
-
-  const extractSenderName = (from: string) => {
-    const match = from.match(/^(.+?)\s*<.*>$/) || from.match(/^(.+)$/);
-    return match ? match[1].trim().replace(/^"(.*)"$/, "$1") : from;
-  };
-
-  const extractSenderEmail = (from: string) => {
-    const match = from.match(/<(.+?)>/);
-    return match ? match[1] : from;
-  };
-
-  // Helper functions to generate text commands
-  const handleReply = () => {
-    if (onPopulateInput) {
-      onPopulateInput(`Reply to email with ID: ${email.id}`);
-    } else if (onReply) {
-      onReply(email.id);
-    }
-  };
-
-  const handleForward = () => {
-    if (onPopulateInput) {
-      onPopulateInput(`Forward email with ID: ${email.id}`);
-    } else if (onForward) {
-      onForward(email.id);
-    }
-  };
-
-  const handleDelete = () => {
-    if (onPopulateInput) {
-      onPopulateInput(`Delete email with ID: ${email.id}`);
-    } else if (onDelete) {
-      onDelete(email.id);
-    }
-  };
-
   const senderName = extractSenderName(email.from);
   const senderEmail = extractSenderEmail(email.from);
+  const preview = getPreview(email);
 
-  if (compact) {
-    return (
-      <div className="flex items-start gap-3">
-        <Card className="flex-1 p-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors border border-neutral-200 dark:border-neutral-700">
-          <div className="flex items-start gap-3">
-            <Avatar
-              username={senderName}
-              image={`https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(senderName)}`}
-              className="w-8 h-8 flex-shrink-0"
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-sm truncate">{senderName}</span>
-                <span className="text-xs text-neutral-500 flex-shrink-0">
-                  {formatDate(email.date)}
-                </span>
-              </div>
-              <h3 className="font-semibold text-sm mt-1 truncate">
-                {email.subject}
-              </h3>
-              <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1 line-clamp-2">
-                {email.snippet || (email.isHtml ?
-                  email.htmlBody?.replace(/<[^>]*>/g, '').substring(0, 100) + '...' :
-                  email.body?.substring(0, 100) + '...'
-                )}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Vertical action buttons */}
-        <div className="flex flex-col gap-1">
-          {onReply && (
-            <Button
-              onClick={handleReply}
-              className="p-2"
-              variant="secondary"
-              title="Reply"
-            >
-              <ArrowBendUpLeftIcon size={16} />
-            </Button>
-          )}
-          {onForward && (
-            <Button
-              onClick={handleForward}
-              className="p-2"
-              variant="secondary"
-              title="Forward"
-            >
-              <ArrowBendUpRightIcon size={16} />
-            </Button>
-          )}
-          {onDelete && (
-            <Button
-              onClick={handleDelete}
-              className="p-2"
-              variant="destructive"
-              title="Delete"
-            >
-              <TrashIcon size={16} />
-            </Button>
-          )}
-        </div>
-      </div>
-    );
-  }
+  const act = (text: string, fallback?: (messageId: string) => void) => {
+    if (onPopulateInput) {
+      onPopulateInput(text);
+    } else {
+      fallback?.(email.id);
+    }
+  };
 
   return (
-    <div className="flex items-start gap-3">
-      <Card className="flex-1 p-4 border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900">
-        <div className="flex items-start gap-4">
-          <Avatar
-            username={senderName}
-            image={`https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(senderName)}`}
-            className="w-10 h-10 flex-shrink-0"
-          />
+    <AccordionItem value={email.id}>
+      <AccordionTrigger>
+        <Avatar
+          username={senderName}
+          image={`https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(senderName)}`}
+          className="h-8 w-8 shrink-0"
+        />
 
-          <div className="flex-1 min-w-0">
-            <div className="mb-2">
-              <h3 className="font-semibold text-lg mb-1">{email.subject}</h3>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-sm text-neutral-600 dark:text-neutral-400">
-                <span className="font-medium">{senderName}</span>
-                <span className="hidden sm:inline">•</span>
-                <span className="text-xs sm:text-sm">{senderEmail}</span>
-              </div>
-            </div>
-
-            <div className="flex items-start justify-between gap-4 mb-3">
-              <div className="prose prose-sm dark:prose-invert max-w-none">
-                <div className="bg-neutral-50 dark:bg-neutral-800 rounded-lg p-4">
-                  {email.isHtml && email.htmlBody ? (
-                    <SafeHtmlRenderer htmlContent={email.htmlBody} />
-                  ) : (
-                    <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                      {email.body || email.snippet}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-neutral-500 font-mono">
-                ID: {email.id}
-              </span>
-              <span className="text-sm text-neutral-500">
-                {formatDate(email.date)}
-              </span>
-            </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <span className="truncate text-sm font-medium">{senderName}</span>
+            <span className="ml-auto shrink-0 text-xs text-neutral-500">
+              {formatDate(email.date)}
+            </span>
           </div>
+          <div className="truncate text-sm text-neutral-800 dark:text-neutral-200">
+            {email.subject || "(no subject)"}
+          </div>
+          {preview && (
+            <div className="truncate text-xs text-neutral-500">{preview}</div>
+          )}
         </div>
-      </Card>
+      </AccordionTrigger>
 
-      {/* Vertical action buttons */}
-      <div className="flex flex-col gap-1">
-        {onReply && (
-          <Button
-            onClick={handleReply}
-            className="p-2"
-            variant="secondary"
+      <AccordionContent>
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500">
+          <span className="truncate">{senderEmail}</span>
+          <span>•</span>
+          <span>{new Date(email.date).toLocaleString()}</span>
+        </div>
+
+        <div className="max-h-96 overflow-auto rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-700">
+          {email.isHtml && email.htmlBody ? (
+            <SafeHtmlRenderer htmlContent={email.htmlBody} />
+          ) : (
+            <div className="text-sm leading-relaxed whitespace-pre-wrap text-neutral-800">
+              {email.body || preview || "(empty message)"}
+            </div>
+          )}
+        </div>
+
+        {email.truncated && (
+          <button
+            type="button"
+            className="mt-2 cursor-pointer text-xs text-neutral-500 hover:text-neutral-800 hover:underline dark:hover:text-neutral-200"
+            onClick={() =>
+              act(`Get the full details of email with ID: ${email.id}`)
+            }
           >
-            <ArrowBendUpLeftIcon size={16} />
-          </Button>
+            Preview only - load the full email
+          </button>
         )}
-        {onForward && (
-          <Button
-            onClick={handleForward}
-            className="p-2"
-            variant="secondary"
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {onReply || onPopulateInput ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                act(`Reply to email with ID: ${email.id}`, onReply)
+              }
+            >
+              <ArrowBendUpLeftIcon size={14} />
+              Reply
+            </Button>
+          ) : null}
+          {onForward || onPopulateInput ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                act(`Forward email with ID: ${email.id}`, onForward)
+              }
+            >
+              <ArrowBendUpRightIcon size={14} />
+              Forward
+            </Button>
+          ) : null}
+          {onDelete || onPopulateInput ? (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => act(`Delete email with ID: ${email.id}`, onDelete)}
+            >
+              <TrashIcon size={14} />
+              Delete
+            </Button>
+          ) : null}
+
+          <a
+            href={`${GMAIL_MESSAGE_URL}/${email.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-auto flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-800 hover:underline dark:hover:text-neutral-200"
           >
-            <ArrowBendUpRightIcon size={16} />
-          </Button>
-        )}
-        {onDelete && (
-          <Button
-            onClick={handleDelete}
-            className="p-2"
-            variant="destructive"
-          >
-            <TrashIcon size={16} />
-          </Button>
-        )}
-      </div>
-    </div>
+            Open in Gmail
+            <ArrowSquareOutIcon size={12} />
+          </a>
+        </div>
+      </AccordionContent>
+    </AccordionItem>
   );
 }
