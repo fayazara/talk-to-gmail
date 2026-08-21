@@ -8,10 +8,10 @@ import {
   type StreamTextOnFinishCallback,
   type ToolSet
 } from "ai";
-import { openai } from "@ai-sdk/openai";
 
 // Local imports
 import { processToolCalls } from "./utils";
+import { createModel, getAIConfigStatus } from "./model";
 import { tools } from "./tools";
 import {
   handleGmailOAuthConnect,
@@ -25,10 +25,9 @@ import {
   ROUTES,
   GMAIL_API_BASE,
   CALENDAR_API_BASE,
-  SYSTEM_PROMPT
+  SYSTEM_PROMPT,
+  ERROR_MESSAGES
 } from "./constants";
-
-const model = openai("gpt-5-mini");
 
 /**
  * Chat Agent implementation that handles real-time AI chat interactions
@@ -63,12 +62,10 @@ export class Chat extends AIChatAgent<Env> {
       throw new Error(`Gmail API error: ${response.status} ${error}`);
     }
 
-    // Handle DELETE requests that might not return JSON
-    if (options?.method === "DELETE") {
-      return response.status === 204 ? {} : response.json();
-    }
-
-    return response.json();
+    // Several endpoints (DELETE, batchModify) answer with an empty body
+    if (response.status === 204) return {};
+    const text = await response.text();
+    return text ? JSON.parse(text) : {};
   }
 
   async makeCalendarApiRequest(
@@ -90,12 +87,10 @@ export class Chat extends AIChatAgent<Env> {
       throw new Error(`Calendar API error: ${response.status} ${error}`);
     }
 
-    // Handle DELETE requests that might not return JSON
-    if (options?.method === "DELETE") {
-      return response.status === 204 ? {} : response.json();
-    }
-
-    return response.json();
+    // Several endpoints answer with an empty body
+    if (response.status === 204) return {};
+    const text = await response.text();
+    return text ? JSON.parse(text) : {};
   }
 
   async onChatMessage(
@@ -106,6 +101,10 @@ export class Chat extends AIChatAgent<Env> {
     //   "https://path-to-mcp-server/sse"
     // );
 
+    // Resolve the model per request so that OPENAI_BASE_URL / OPENAI_MODEL
+    // changes are picked up without redeploying the agent
+    const model = createModel(this.env);
+
     // Collect all tools, including MCP tools
     const allTools = {
       ...tools,
@@ -114,6 +113,16 @@ export class Chat extends AIChatAgent<Env> {
 
     // Create a streaming response that handles both text and tool outputs
     const dataStreamResponse = createDataStreamResponse({
+      // Without this the client just receives a silent, empty stream when the
+      // model or a tool fails, which shows up as a blank assistant message
+      onError: (error) => {
+        console.error("Chat stream failed:", error);
+        return error instanceof Error
+          ? error.message
+          : typeof error === "string"
+            ? error
+            : "The model request failed.";
+      },
       execute: async (dataStream) => {
         // Process any pending tool calls from previous messages
         // This handles human-in-the-loop confirmations for tools
@@ -139,7 +148,8 @@ ${unstable_getSchedulePrompt({ date: new Date() })}`,
             );
             // await this.mcp.closeConnection(mcpConnection.id);
           },
-          onError: (error) => {
+          onError: ({ error }) => {
+            // rethrow so createDataStreamResponse.onError forwards it to the UI
             console.error("Error while streaming:", error);
           },
           maxSteps: 10
@@ -174,10 +184,7 @@ export default {
 
     // API health check
     if (url.pathname === ROUTES.CHECK_OPENAI_KEY) {
-      const hasOpenAIKey = !!process.env.OPENAI_API_KEY;
-      return Response.json({
-        success: hasOpenAIKey
-      });
+      return Response.json(getAIConfigStatus(env));
     }
 
     // Gmail OAuth routes
@@ -197,10 +204,8 @@ export default {
       return handleGmailOAuthDisconnect(request, env);
     }
 
-    if (!process.env.OPENAI_API_KEY) {
-      console.error(
-        "OPENAI_API_KEY is not set, don't forget to set it locally in .dev.vars, and use `wrangler secret bulk .dev.vars` to upload it to production"
-      );
+    if (!getAIConfigStatus(env).success) {
+      console.error(ERROR_MESSAGES.AI_NOT_CONFIGURED);
     }
     return (
       // Route the request to our agent or return 404 if not found

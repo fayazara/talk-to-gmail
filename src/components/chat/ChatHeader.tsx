@@ -1,6 +1,7 @@
 import { Button } from "@/components/button/Button";
 import { Toggle } from "@/components/toggle/Toggle";
 import { DropdownMenu } from "@/components/dropdown/DropdownMenu";
+import { Tooltip } from "@/components/tooltip/Tooltip";
 import { GmailIcon } from "@/components/GmailIcon";
 import type { GmailConnectionStatus, Theme } from "@/types";
 
@@ -71,7 +72,7 @@ export function ChatHeader({
             className="bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100"
           >
             <GmailIcon />
-            {gmailStatus.email} 
+            {gmailStatus.email}
             <CaretDownIcon weight="duotone" size={16} className="ml-1" />
           </Button>
         </DropdownMenu>
@@ -82,38 +83,55 @@ export function ChatHeader({
         </Button>
       )}
 
-      <div className="flex items-center gap-2 mr-2">
-        <BugIcon weight="duotone" size={16} />
-        <Toggle
-          toggled={showDebug}
-          aria-label="Toggle debug mode"
-          onClick={() => setShowDebug(!showDebug)}
-        />
-      </div>
+      <Tooltip content="Debug view: replaces each message with its raw JSON (tool calls, arguments and results)">
+        <div className="mr-2 flex items-center gap-2">
+          <BugIcon
+            weight="duotone"
+            size={16}
+            className={showDebug ? "text-[#F48120]" : "text-neutral-500"}
+          />
+          <span className="text-sm text-neutral-500 select-none">Debug</span>
+          <Toggle
+            toggled={showDebug}
+            aria-label="Toggle debug view"
+            onClick={() => setShowDebug(!showDebug)}
+          />
+        </div>
+      </Tooltip>
 
-      <Button
-        variant="ghost"
-        size="md"
-        shape="square"
-        className="rounded-full h-9 w-9"
-        onClick={toggleTheme}
+      <Tooltip
+        content={
+          theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+        }
       >
-        {theme === "dark" ? (
-          <SunIcon weight="duotone" size={20} />
-        ) : (
-          <MoonIcon weight="duotone" size={20} />
-        )}
-      </Button>
+        <Button
+          variant="ghost"
+          size="md"
+          shape="square"
+          className="rounded-full h-9 w-9"
+          onClick={toggleTheme}
+          aria-label="Toggle theme"
+        >
+          {theme === "dark" ? (
+            <SunIcon weight="duotone" size={20} />
+          ) : (
+            <MoonIcon weight="duotone" size={20} />
+          )}
+        </Button>
+      </Tooltip>
 
-      <Button
-        variant="ghost"
-        size="md"
-        shape="square"
-        className="rounded-full h-9 w-9"
-        onClick={clearHistory}
-      >
-        <TrashIcon weight="duotone" size={20} />
-      </Button>
+      <Tooltip content="Clear chat history">
+        <Button
+          variant="ghost"
+          size="md"
+          shape="square"
+          className="rounded-full h-9 w-9"
+          onClick={clearHistory}
+          aria-label="Clear chat history"
+        >
+          <TrashIcon weight="duotone" size={20} />
+        </Button>
+      </Tooltip>
     </div>
   );
 }

@@ -3,8 +3,16 @@ import { z } from "zod";
 import { getCurrentAgent } from "agents";
 import type { Chat } from "@/server";
 import { DEFAULTS } from "@/constants";
-import { getEmailContent, handleGmailAuthError } from "./helpers";
-import type { EmailContent } from "@/types";
+import {
+  getEmailContent,
+  handleGmailAuthError,
+  toEmailSummary
+} from "./helpers";
+import type {
+  EmailContent,
+  EmailLabelSummary,
+  GmailLabelSummary
+} from "@/types";
 
 // These tools return structured data for generative UI instead of markdown strings
 
@@ -42,7 +50,7 @@ export const getLatestEmailsUI = tool({
       for (const message of response.messages.slice(0, count)) {
         try {
           const emailContent = await getEmailContent(message.id, agent!);
-          emails.push(emailContent);
+          emails.push(toEmailSummary(emailContent));
         } catch (error) {
           console.error(`Error fetching email ${message.id}:`, error);
         }
@@ -113,7 +121,7 @@ export const searchEmailsUI = tool({
       for (const message of response.messages.slice(0, count)) {
         try {
           const emailContent = await getEmailContent(message.id, agent!);
-          emails.push(emailContent);
+          emails.push(toEmailSummary(emailContent));
         } catch (error) {
           console.error(`Error fetching email ${message.id}:`, error);
         }
@@ -216,7 +224,7 @@ export const summarizeEmailsUI = tool({
       for (const message of response.messages.slice(0, count)) {
         try {
           const emailContent = await getEmailContent(message.id, agent!);
-          emails.push(emailContent);
+          emails.push(toEmailSummary(emailContent));
         } catch (error) {
           console.error(`Error fetching email ${message.id}:`, error);
         }
@@ -283,7 +291,7 @@ export const getAllEmailsUI = tool({
       for (const message of response.messages.slice(0, count)) {
         try {
           const emailContent = await getEmailContent(message.id, agent!);
-          emails.push(emailContent);
+          emails.push(toEmailSummary(emailContent));
         } catch (error) {
           console.error(`Error fetching email ${message.id}:`, error);
         }
@@ -310,6 +318,70 @@ export const getAllEmailsUI = tool({
       return {
         type: "error",
         message: `Error fetching emails: ${error.message}`
+      };
+    }
+  }
+});
+
+export const listEmailLabelsUI = tool({
+  description:
+    "List the Gmail labels, categories and folders on the account, with structured data for UI rendering. Use this whenever the user asks what labels, categories, folders or tabs they have - it does NOT read any emails.",
+  parameters: z.object({
+    messageId: z
+      .string()
+      .optional()
+      .describe("Optional: Gmail message ID to also show that email's labels")
+  }),
+  execute: async ({ messageId }) => {
+    const { agent } = getCurrentAgent<Chat>();
+
+    try {
+      const response = (await agent!.makeGmailApiRequest(
+        "users/me/labels"
+      )) as any;
+
+      const labels: GmailLabelSummary[] = (response.labels || []).map(
+        (label: any) => ({
+          id: label.id,
+          name: label.name,
+          type: label.type === "user" ? "user" : "system"
+        })
+      );
+
+      let emailLabels: EmailLabelSummary | undefined;
+      if (messageId) {
+        try {
+          const message = (await agent!.makeGmailApiRequest(
+            `users/me/messages/${messageId}?format=metadata`
+          )) as any;
+
+          emailLabels = {
+            id: messageId,
+            labels: (message.labelIds || [])
+              .map((id: string) => labels.find((l) => l.id === id)?.name)
+              .filter(Boolean)
+          };
+        } catch (error) {
+          console.error(`Error fetching labels for ${messageId}:`, error);
+        }
+      }
+
+      return {
+        type: "labels",
+        labels,
+        emailLabels,
+        title: "Gmail Labels",
+        subtitle: `${labels.filter((l) => l.type === "user").length} custom, ${
+          labels.filter((l) => l.type === "system").length
+        } built-in`
+      };
+    } catch (error: any) {
+      console.error("Error listing labels:", error);
+
+      const authError = handleGmailAuthError(error);
+      return {
+        type: "error",
+        message: authError || `Error listing labels: ${error.message}`
       };
     }
   }

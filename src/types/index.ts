@@ -36,6 +36,8 @@ export interface EmailContent {
   snippet: string;
   htmlBody?: string;
   isHtml?: boolean;
+  /** Body was shortened for a list result - fetch details for the full message */
+  truncated?: boolean;
 }
 
 export interface GmailMessage {
@@ -64,6 +66,17 @@ export interface GmailApiRequestOptions {
   body?: string;
 }
 
+export interface GmailLabelSummary {
+  id: string;
+  name: string;
+  type: "system" | "user";
+}
+
+export interface EmailLabelSummary {
+  id: string;
+  labels: string[];
+}
+
 export interface SuggestedQuestion {
   text: string;
   action: () => void;
@@ -73,8 +86,29 @@ export type Theme = "dark" | "light";
 
 export interface Env {
   OPENAI_API_KEY?: string;
+  /** Base URL of any OpenAI-compatible API, e.g. https://openrouter.ai/api/v1 */
+  OPENAI_BASE_URL?: string;
+  /** Model id to use, e.g. gpt-5-mini or openai/gpt-oss-120b */
+  OPENAI_MODEL?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
   GMAIL_TOKENS: KVNamespace;
+}
+
+/** Resolved AI provider settings, see `src/model.ts` */
+export interface AIProviderConfig {
+  apiKey?: string;
+  baseURL: string;
+  model: string;
+  /** True when OPENAI_BASE_URL points somewhere other than the OpenAI API */
+  isCustomBaseURL: boolean;
+}
+
+export interface AIConfigStatus {
+  success: boolean;
+  hasApiKey: boolean;
+  baseURL: string;
+  model: string;
+  isCustomBaseURL: boolean;
 }
